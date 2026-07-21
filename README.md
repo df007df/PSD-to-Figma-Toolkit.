@@ -248,19 +248,6 @@ node --check plugin/code.js
 
 贡献方式见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
-## 发布到 GitHub
-
-```bash
-git init
-git add .
-git commit -m "Initial release"
-git branch -M main
-git remote add origin git@github.com:YOUR_NAME/psd-to-figma-toolkit.git
-git push -u origin main
-```
-
-首次发布前建议替换 README 中的 `YOUR_NAME`，检查许可证作者信息，并确认仓库中没有客户素材。
-
 ## License
 
 [MIT License](LICENSE)
