@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "psd-to-figma-toolkit"
+version = "0.1.0"
+description = "Local, resumable PSD-to-Figma layered importer with editable text support"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+  "psd-tools[composite]>=1.10.0,<2",
+  "Pillow>=10.0.0,<13",
+  "numpy>=1.26.0,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8,<9",
+  "ruff>=0.6,<1",
+]
+
+[project.scripts]
+psd2figma = "psd2figma.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100

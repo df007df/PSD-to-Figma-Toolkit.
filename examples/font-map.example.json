@@ -1,0 +1,15 @@
+{
+  "SourceHanSerifCN-Regular": {
+    "family": "Source Han Serif CN",
+    "style": "Regular"
+  },
+  "SourceHanSerifCN-Medium": [
+    { "family": "Source Han Serif CN Medium", "style": "Regular" },
+    { "family": "Source Han Serif CN", "style": "Medium" }
+  ],
+  "MaoKenFengYaSong": {
+    "family": "MaoKenFengYaSong",
+    "style": "Regular"
+  }
+}
+

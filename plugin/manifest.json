@@ -1,0 +1,13 @@
+{
+  "name": "PSD to Figma Toolkit",
+  "id": "psd-to-figma-toolkit-local",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figma"],
+  "networkAccess": {
+    "allowedDomains": ["none"],
+    "devAllowedDomains": ["http://localhost:8765"]
+  }
+}
+

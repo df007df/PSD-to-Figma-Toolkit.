@@ -1,0 +1,95 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  body { margin: 16px; font: 12px/1.5 Inter, sans-serif; color: #222; }
+  progress { width: 100%; }
+  #status { margin-top: 10px; white-space: pre-wrap; }
+</style>
+<strong>PSD to Figma Toolkit</strong>
+<progress id="progress" value="0" max="1"></progress>
+<div id="status">正在连接本地项目…</div>
+<script>
+const BASE = "http://localhost:8765/";
+const statusNode = document.getElementById("status");
+const progressNode = document.getElementById("progress");
+let project;
+let state;
+let batch;
+let cursor = 0;
+let outcomes = [];
+
+async function json(url, options) {
+  const response = await fetch(url, options);
+  if (!response.ok) throw new Error(`${response.status} ${url}`);
+  return response.status === 204 ? null : response.json();
+}
+
+async function sendNext() {
+  if (cursor >= batch.length) {
+    const nextIndex = Math.min(project.layers.length, state.nextIndex + batch.length);
+    const complete = nextIndex >= project.layers.length;
+    const summary = { ...(state.summary || {}) };
+    for (const outcome of outcomes) {
+      summary[outcome.status] = Number(summary[outcome.status] || 0) + 1;
+    }
+    const nextState = { ...state, nextIndex, complete, total: project.layers.length, summary };
+    await json(BASE + "api/state", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(nextState)
+    });
+    await json(BASE + "api/report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ timestamp: new Date().toISOString(), state: nextState, outcomes })
+    });
+    parent.postMessage({ pluginMessage: { type: "finish", nextIndex, complete, outcomes } }, "*");
+    return;
+  }
+  const record = batch[cursor];
+  statusNode.textContent = `导入 ${state.nextIndex + cursor + 1}/${project.layers.length}\n${record.name}`;
+  progressNode.value = state.nextIndex + cursor;
+  const response = await fetch(BASE + encodeURI(record.file));
+  if (!response.ok) throw new Error(`无法读取 ${record.file}`);
+  const bytes = await response.arrayBuffer();
+  parent.postMessage({ pluginMessage: { type: "layer", record, bytes } }, "*", [bytes]);
+}
+
+window.onmessage = async (event) => {
+  const message = event.data.pluginMessage;
+  if (!message) return;
+  if (message.type === "ready") await sendNext();
+  if (message.type === "layer-done") {
+    outcomes.push(message.outcome);
+    cursor += 1;
+    await sendNext();
+  }
+  if (message.type === "error") statusNode.textContent = message.message;
+  if (message.type === "validation") {
+    await json(BASE + "api/report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ timestamp: new Date().toISOString(), state, figma: message.report })
+    });
+    parent.postMessage({ pluginMessage: { type: "finish-validation", report: message.report } }, "*");
+  }
+};
+
+(async () => {
+  project = await json(BASE + "project.json?ts=" + Date.now());
+  state = await json(BASE + "state.json?ts=" + Date.now());
+  state.nextIndex = Number(state.nextIndex || 0);
+  state.batchSize = Number(state.batchSize || 40);
+  progressNode.max = project.layers.length;
+  if (state.complete || state.nextIndex >= project.layers.length) {
+    parent.postMessage({ pluginMessage: { type: "validate", project } }, "*");
+    statusNode.textContent = "导入已完成，正在验证…";
+    return;
+  }
+  batch = project.layers.slice(state.nextIndex, state.nextIndex + state.batchSize);
+  parent.postMessage({ pluginMessage: { type: "start", project } }, "*");
+})().catch((error) => {
+  statusNode.textContent = error.message;
+  parent.postMessage({ pluginMessage: { type: "error", message: error.message } }, "*");
+});
+</script>
