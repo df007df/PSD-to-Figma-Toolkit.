@@ -251,3 +251,7 @@ node --check plugin/code.js
 ## License
 
 [MIT License](LICENSE)
+
+## OpenPencil .fig 本地扩展
+
+此本地源码副本增加了 `psd2figma export-fig` 命令，支持从 PSD 直接输出 OpenPencil `.fig`。依赖、用法与已知限制见 [OpenPencil 出口说明](docs/OP-ADAPTER.md)。这是本地扩展，保留原有 Figma 工作流。

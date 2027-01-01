@@ -34,3 +34,45 @@ def test_plain_accepts_duck_typed_psd_containers() -> None:
             return iter((1, 2))
 
     assert _plain(PsdDict()) == {"runs": [1, 2]}
+
+
+def test_real_engine_data_wrappers_and_utf16_offsets() -> None:
+    from psd_tools.psd.engine_data import Property, String
+    from psd2figma.text import extract_text
+
+    def wrapped(items):
+        return {Property(key): value for key, value in items.items()}
+
+    class Layer:
+        text = "A😀B"
+        transform = (1, 0, 0, 1, 4, 5)
+        warp = None
+        resource_dict = wrapped({"FontSet": [wrapped({"Name": String("Example-Regular")})]})
+        engine_dict = wrapped({
+            "StyleRun": wrapped({
+                "RunArray": [
+                    wrapped({"StyleSheet": wrapped({"StyleSheetData": wrapped({"Font": 0, "FontSize": 28, "FontCaps": 2})})}),
+                    wrapped({"StyleSheet": wrapped({"StyleSheetData": wrapped({"Font": 0, "FontSize": 12})})}),
+                ],
+                "RunLengthArray": [3, 2],
+            }),
+        })
+
+    result = extract_text(Layer())
+    assert result is not None
+    assert result["runs"][0]["fontPostScript"] == "Example-Regular"
+    assert result["runs"][0]["fontSize"] == 28
+    assert result["runs"][0]["fontCaps"] == 2
+    assert [(run["start"], run["end"]) for run in result["runs"]] == [(0, 3), (3, 4)]
+    assert result["transform"] == [1, 0, 0, 1, 4, 5]
+
+
+def test_ancestor_color_overlay_reports_unsupported_blend() -> None:
+    from types import SimpleNamespace
+    from psd2figma.metadata import ancestor_color_overlays
+
+    fx = SimpleNamespace(enabled=True, name="ColorOverlay", color={b"Rd  ": 255, b"Grn ": 128, b"Bl  ": 0}, opacity=50, blend_mode="multiply")
+    parent = SimpleNamespace(name="label", effects=[fx], parent=None)
+    assert ancestor_color_overlays(SimpleNamespace(parent=parent)) == [{
+        "group": "label", "rgb": [1.0, 128 / 255, 0.0], "opacity": .5, "blend": "multiply",
+    }]

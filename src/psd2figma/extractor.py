@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -7,6 +8,7 @@ from typing import Any
 
 from psd_tools import PSDImage
 
+from .metadata import ancestor_color_overlays, vector_stroke
 from .text import extract_text
 
 
@@ -43,6 +45,11 @@ def prepare_project(
         raise ValueError("batch_size must be at least 1")
     if not source.is_file():
         raise FileNotFoundError(source)
+    digest = hashlib.sha256()
+    with source.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+    source_sha256 = digest.hexdigest()
     output.mkdir(parents=True, exist_ok=True)
     assets_dir = output / "assets"
     assets_dir.mkdir(parents=True, exist_ok=True)
@@ -92,6 +99,10 @@ def prepare_project(
                 if image.getchannel("A").getbbox() is None:
                     continue
                 text = extract_text(layer) if str(getattr(layer, "kind", "")) == "type" else None
+                # Metadata stays independent of the raster tile: consumers can choose
+                # an editable representation or report an unsupported effect.
+                ancestor_overlays = ancestor_color_overlays(layer)
+                shape_stroke = vector_stroke(layer) if str(getattr(layer, "kind", "")) == "shape" else None
                 tile_number = 0
                 text_owner = f"layer:{index}:tile:0" if text else None
                 for y in range(0, image.height, max_tile):
@@ -117,6 +128,8 @@ def prepare_project(
                             "blendMode": str(getattr(layer, "blend_mode", "normal")),
                             "text": text if tile_number == 0 else None,
                             "textOwnerSourceId": text_owner,
+                            "ancestorColorOverlays": ancestor_overlays,
+                            "vectorStroke": shape_stroke,
                         }
                         layers.append(record)
                         tile_number += 1
@@ -152,6 +165,7 @@ def prepare_project(
     project = {
         "schemaVersion": 1,
         "source": source.name,
+        "sourceSha256": source_sha256,
         "pageName": f"{source.stem} · PSD import",
         "rootName": f"{source.stem} · {psd.width}×{psd.height}",
         "canvas": {"width": psd.width, "height": psd.height},

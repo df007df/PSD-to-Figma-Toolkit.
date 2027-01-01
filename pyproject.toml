@@ -27,5 +27,8 @@ psd2figma = "psd2figma.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"psd2figma.op" = ["*.ts"]
+
 [tool.ruff]
 line-length = 100

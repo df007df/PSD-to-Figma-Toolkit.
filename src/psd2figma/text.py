@@ -10,7 +10,20 @@ JUSTIFICATION = {0: "LEFT", 1: "RIGHT", 2: "CENTER", 3: "JUSTIFIED"}
 
 def _plain(value: Any) -> Any:
     if isinstance(value, Mapping) or hasattr(value, "items"):
-        return {str(key): _plain(item) for key, item in value.items()}
+        return {str(_plain(key)): _plain(item) for key, item in value.items()}
+    # psd-tools EngineData Property and String stringify with literal quotes.
+    # Their value is the actual key/text; do not use str(wrapper).
+    wrapped = getattr(value, "value", value)
+    if wrapped is not value:
+        return _plain(wrapped)
+    if value is None or isinstance(value, (str, bool)):
+        return value
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    if isinstance(value, Integral):
+        return int(value)
+    if isinstance(value, Real):
+        return float(value)
     if (
         isinstance(value, Sequence)
         or (
@@ -20,14 +33,6 @@ def _plain(value: Any) -> Any:
         )
     ):
         return [_plain(item) for item in value]
-    if value is None or isinstance(value, (str, bool)):
-        return value
-    if isinstance(value, Integral):
-        return int(value)
-    if isinstance(value, Real):
-        return float(value)
-    if isinstance(value, bytes):
-        return value.decode("utf-8", errors="replace")
     # psd-tools uses JSON-incompatible scalar wrappers such as String.
     return str(value)
 
@@ -56,6 +61,8 @@ def extract_text(layer: Any) -> dict[str, Any] | None:
     contents = contents.replace("\r", "\n").rstrip("\n")
     if not contents:
         return None
+    # Photoshop style-run lengths and the Figma plugin API use UTF-16 offsets.
+    text_length = len(contents.encode("utf-16-le")) // 2
 
     fonts = resources.get("FontSet", [])
     style_run = engine.get("StyleRun", {})
@@ -70,8 +77,8 @@ def extract_text(layer: Any) -> dict[str, Any] | None:
     offset = 0
     for index, item in enumerate(run_items):
         style = item.get("StyleSheet", {}).get("StyleSheetData", {})
-        length = int(run_lengths[index]) if index < len(run_lengths) else len(contents) - offset
-        end = min(len(contents), offset + max(0, length))
+        length = int(run_lengths[index]) if index < len(run_lengths) else text_length - offset
+        end = min(text_length, offset + max(0, length))
         font_index = int(style.get("Font", 0) or 0)
         font_name = None
         if 0 <= font_index < len(fonts):
@@ -86,8 +93,10 @@ def extract_text(layer: Any) -> dict[str, Any] | None:
                 "tracking": float(style.get("Tracking", 0.0)),
                 "horizontalScale": float(style.get("HorizontalScale", 1.0)),
                 "color": _color(style),
+                "colorAlpha": float(style.get("FillColor", {}).get("Values", [1.0])[0]),
                 "fauxBold": bool(style.get("FauxBold", False)),
                 "fauxItalic": bool(style.get("FauxItalic", False)),
+                "fontCaps": int(style.get("FontCaps", 0) or 0),
             }
         )
         offset = end
@@ -96,7 +105,7 @@ def extract_text(layer: Any) -> dict[str, Any] | None:
         runs.append(
             {
                 "start": 0,
-                "end": len(contents),
+                "end": text_length,
                 "fontPostScript": None,
                 "fontSize": 12.0,
                 "leading": None,
@@ -108,8 +117,23 @@ def extract_text(layer: Any) -> dict[str, Any] | None:
             }
         )
 
+    transform = getattr(layer, "transform", None)
+    warp = getattr(layer, "warp", None)
+    warp_info = None
+    if warp:
+        style = warp.get(b"warpStyle")
+        rotation = warp.get(b"warpRotate")
+        warp_info = {
+            "style": _plain(getattr(style, "enum", None)),
+            "value": float(warp.get(b"warpValue", 0)),
+            "perspective": float(warp.get(b"warpPerspective", 0)),
+            "perspectiveOther": float(warp.get(b"warpPerspectiveOther", 0)),
+            "orientation": _plain(getattr(rotation, "enum", None)),
+        }
     return {
         "contents": contents,
         "alignment": JUSTIFICATION.get(int(paragraph.get("Justification", 0) or 0), "LEFT"),
         "runs": runs,
+        "transform": [float(value) for value in transform] if transform else None,
+        "warp": warp_info,
     }

@@ -21,6 +21,21 @@ def parser() -> argparse.ArgumentParser:
     prepare.add_argument("--font-map", type=Path)
     prepare.add_argument("--save-composite", action="store_true")
 
+    fig = commands.add_parser("export-fig", help="Export a PSD directly as an OpenPencil .fig")
+    fig.add_argument("source", type=Path)
+    fig.add_argument("--output", "-o", type=Path, required=True)
+    fig.add_argument("--work-dir", type=Path, required=True, help="Empty directory for assets and diagnostics")
+    fig.add_argument("--op-root", type=Path, required=True, help="OpenPencil source checkout")
+    fig.add_argument("--bun", default="bun", help="Bun executable")
+    fig.add_argument("--prepared", type=Path, help="Reuse a project from this patched extractor")
+    fig.add_argument("--fallback-family", default="Heiti SC")
+    fig.add_argument("--fallback-style", default="Medium")
+    fig.add_argument("--secondary-family", default="WenQuanYi Zen Hei")
+    fig.add_argument("--secondary-style", default="Regular")
+    fig.add_argument("--fallback-font", type=Path)
+    fig.add_argument("--secondary-font", type=Path)
+    fig.add_argument("--fonttools-python")
+
     server = commands.add_parser("serve", help="Start the local CORS project server")
     server.add_argument("project", type=Path)
     server.add_argument("--host", default="127.0.0.1")
@@ -47,6 +62,18 @@ def main() -> None:
             save_composite=args.save_composite,
         )
         print(json.dumps(project["stats"], ensure_ascii=False, indent=2))
+    elif args.command == "export-fig":
+        from .op.export import export_fig
+
+        summary = export_fig(
+            args.source, args.output, args.work_dir, args.op_root,
+            bun=args.bun, prepared=args.prepared,
+            fallback_family=args.fallback_family, fallback_style=args.fallback_style,
+            secondary_family=args.secondary_family, secondary_style=args.secondary_style,
+            fallback_font=args.fallback_font, secondary_font=args.secondary_font,
+            fonttools_python=args.fonttools_python,
+        )
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
     elif args.command == "serve":
         serve(args.project, args.host, args.port)
     elif args.command == "verify":
