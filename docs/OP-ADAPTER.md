@@ -21,3 +21,24 @@ PYTHONPATH=toolkit/src ./.venv/bin/python -m psd2figma.cli export-fig \
 目前依赖 Python（psd-tools、Pillow、numpy）、字体检索命令 `fc-list`（不可用时标记未核验）、Bun、OP 源码及其依赖。已实测 Bun 1.5.0；本机 Bun 1.3.13 缺少 `macintosh` 文本编码支持，入口会在 PSD 提取前报错。OP 构建依赖其源码模块，并非独立发行二进制。
 
 `--prepared` 可以复用此修订版提取出的 project；会核对 PSD SHA-256。`issues.json` 和节点 pluginData 记录字体兜底及无法处理的旋转、warp 等。原文档的旋转与弯曲、复杂组效果、其他 PSD、原字体匹配、跨平台字体发现尚未充分验证；当前版本是可运行的转换原型，不保证生产级通用或高保真。当前源码由本地快照直接修改，尚未同步或提交上游。
+
+## 实验：弧形文字
+
+`--experimental-arc` 为受限实验，默认关闭。它仅尝试无透视、无倾斜/镜像、单行单样式、`warpArc` 水平方向的文字：读取提取的文字层 alpha 拟合路径，以本机字体字形生成 OP 可编辑路径文字；并不把文字位图铺在下面。结果是近似，并非 Photoshop warp 的精确公式；字距、字形、位置可能不同。缺少字体文件、无法覆盖字符或条件不符时保留普通文本并输出原有不支持提示。
+
+**现阶段不要把该选项用于正式编辑。** 当前验证过的 OpenPencil 版本在路径文字改字后通过标准保存再重开，会丢失路径，回到直排。`issues.json` 与节点元数据包含 `TEXT_PATH_EDIT_SAVE_UNSAFE`。首次输出的路径文字可打开，但编辑保存后需要 OP 的保存器修复或经过专门的保存桥；本项目没有修改 OP，也没有把隔离测试中的桥当作正式方案。除了简单弧形之外的 warp、普通旋转文字的真实样本和其他复杂变换仍未完整支持。
+
+本机 750×23136 样本的弯字局部，参考 PSD 按 ICC 转 sRGB、白底及原尺寸比较，直排 MAE 12.2910，实验弧线 10.0802；不代表其他 PSD 结果。源字体不存在时用本机兜底字体，原字号、字距和视觉效果仍可能不同。
+
+### 改字保存后的实验性恢复
+
+本版本增加 `repair-arc`：只识别本扩展生成并携带 `arc-spec` 的弧形文字，在标准 OP 保存导致路径丢失后，读取用户编辑后的文字和保留的路径元数据，用指定本地字体重建到新的 `.fig`；输入文件不会覆盖。命令只适用于原转换已启用 `--experimental-arc` 的文件，且文字仍为单行、单字体和单字号：
+
+```sh
+PYTHONPATH=toolkit/src ./.venv/bin/python -m psd2figma.cli repair-arc \
+  '/path/to/edited.fig' --output '/path/to/repaired.fig' \
+  --op-root '/path/to/open-pencil' --bun '/path/to/compatible-bun' \
+  --font-file '/path/to/font.ttf' --font-family 'Heiti SC' --font-style Medium
+```
+
+该命令是**独立后处理，不会自动接管 OP 的保存或打开**。它使用指定字体重新生成路径字形，因此需要提供与节点匹配且有相应字符的字体文件；输入多个不同字体的弧线时一次只能修复与该参数匹配的节点，未修复数量由 `skipped` 报告。恢复后会重新解析结果并核对文字和路径；若验证失败不写目标文件，但文件系统中断不保证输出写入的原子性。OP 标准保存导致的路径丢失问题仍然存在，修复文件下一次经 OP 改字保存后可能再次丢失。请保留输入副本；字体替代、弧形拟合和字号改变仍会有视觉误差，尚未验证多行、多样式、任意 warp 或任意字体文件。

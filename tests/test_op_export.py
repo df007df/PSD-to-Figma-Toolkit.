@@ -48,3 +48,21 @@ def test_incompatible_bun_is_rejected_before_extracting(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match='before extracting'):
         export_fig(source, tmp_path / 'output.fig', tmp_path / 'work', op, bun=str(fake_bun))
     assert not (tmp_path / 'work').exists()
+
+
+def test_repair_arc_exposes_separate_output_and_font_arguments() -> None:
+    args = parser().parse_args(['repair-arc', 'source.fig', '-o', 'new.fig', '--op-root', 'op', '--font-file', 'font.ttf', '--font-family', 'Example', '--font-style', 'Regular'])
+    assert args.command == 'repair-arc'
+    assert args.source == Path('source.fig')
+    assert args.font_family == 'Example'
+
+
+def test_repair_refuses_to_replace_input(tmp_path: Path) -> None:
+    from psd2figma.op.repair import repair_fig
+    source = tmp_path / 'source.fig'
+    font = tmp_path / 'font.ttf'
+    source.write_bytes(b'original fig')
+    font.write_bytes(b'font')
+    with pytest.raises(FileExistsError, match='Refusing to overwrite'):
+        repair_fig(source, source, tmp_path / 'op', font, 'Example', 'Regular')
+    assert source.read_bytes() == b'original fig'

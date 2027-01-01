@@ -35,6 +35,16 @@ def parser() -> argparse.ArgumentParser:
     fig.add_argument("--fallback-font", type=Path)
     fig.add_argument("--secondary-font", type=Path)
     fig.add_argument("--fonttools-python")
+    fig.add_argument("--experimental-arc", action="store_true", help="Try editable arc approximation (experimental; see docs)")
+
+    repair = commands.add_parser("repair-arc", help="Experimental recovery of toolkit arc text after OP saves")
+    repair.add_argument("source", type=Path)
+    repair.add_argument("--output", "-o", type=Path, required=True)
+    repair.add_argument("--op-root", type=Path, required=True)
+    repair.add_argument("--font-file", type=Path, required=True)
+    repair.add_argument("--font-family", required=True)
+    repair.add_argument("--font-style", required=True)
+    repair.add_argument("--bun", default="bun")
 
     server = commands.add_parser("serve", help="Start the local CORS project server")
     server.add_argument("project", type=Path)
@@ -72,7 +82,13 @@ def main() -> None:
             secondary_family=args.secondary_family, secondary_style=args.secondary_style,
             fallback_font=args.fallback_font, secondary_font=args.secondary_font,
             fonttools_python=args.fonttools_python,
+            experimental_arc=args.experimental_arc,
         )
+        print(json.dumps(summary, ensure_ascii=False, indent=2))
+    elif args.command == "repair-arc":
+        from .op.repair import repair_fig
+
+        summary = repair_fig(args.source, args.output, args.op_root, args.font_file, args.font_family, args.font_style, bun=args.bun)
         print(json.dumps(summary, ensure_ascii=False, indent=2))
     elif args.command == "serve":
         serve(args.project, args.host, args.port)

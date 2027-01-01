@@ -3,6 +3,7 @@
 import argparse, collections, hashlib, json, math, subprocess, sys
 from pathlib import Path
 from PIL import Image
+from .arc import fit_arc_guide
 
 
 def inventory():
@@ -36,6 +37,7 @@ def main(argv=None):
     parser.add_argument('--secondary-family', default='WenQuanYi Zen Hei'); parser.add_argument('--secondary-style', default='Regular')
     parser.add_argument('--fallback-font', type=Path); parser.add_argument('--secondary-font', type=Path)
     parser.add_argument('--fonttools-python', help='Python with fontTools for checking fallback glyph coverage')
+    parser.add_argument('--experimental-arc', action='store_true', help='Approximate simple arc text; OpenPencil edits may not survive save')
     a = parser.parse_args(argv); src = a.psd.resolve(); out = a.output.resolve()
     if not src.is_file(): parser.error('PSD file not found')
     if out.exists() and any(out.iterdir()): parser.error('output directory must be empty')
@@ -77,13 +79,27 @@ def main(argv=None):
         runs = []
         for s in original['runs']:
             name = s['fontPostScript']; actual = found.get(name) if found else None; selected = actual or default
-            run = {'start': s['start'], 'length': s['end'] - s['start'], 'sourceFont': name, 'usedFamily': selected['family'], 'usedStyle': selected['style'], 'fontFile': selected['fontFile'], 'substituted': not bool(actual), 'size': s['fontSize'], 'tracking': s['tracking'], 'color': [s.get('colorAlpha', 1), *s['color']], 'fontCaps': s.get('fontCaps', 0)}; runs.append(run); counts[name or '<unknown>'] += 1
+            run = {'start': s['start'], 'length': s['end'] - s['start'], 'sourceFont': name, 'usedFamily': selected['family'], 'usedStyle': selected['style'], 'fontFile': selected['fontFile'], 'substituted': not bool(actual), 'size': s['fontSize'], 'tracking': s['tracking'], 'color': [s.get('colorAlpha', 1), *s['color']], 'fontCaps': s.get('fontCaps', 0), 'fauxBold': s.get('fauxBold', False), 'fauxItalic': s.get('fauxItalic', False), 'horizontalScale': s.get('horizontalScale', 1)}; runs.append(run); counts[name or '<unknown>'] += 1
             if not actual: issues.append({'code': 'FONT_SUBSTITUTED' if found is not None else 'FONT_MATCH_UNVERIFIED', 'layer': r['name'], 'sourceId': r['sourceId'], 'runStart': run['start'], 'sourceFont': name, 'usedFamily': selected['family'], 'usedStyle': selected['style']})
         tr = original.get('transform') or [1, 0, 0, 1, 0, 0]; warp = original.get('warp'); rot = math.degrees(math.atan2(tr[1], tr[0])); warp_value = warp.get('value', 0) if warp else 0
         if abs(warp_value) > 1e-6: issues.append({'code': 'TEXT_WARP_UNSUPPORTED', 'sourceId': r['sourceId'], 'layer': r['name'], 'warp': warp})
         if abs(rot) > 1e-6: issues.append({'code': 'TEXT_ROTATION_UNSUPPORTED', 'sourceId': r['sourceId'], 'layer': r['name'], 'degrees': rot})
         alignment = {'LEFT': 0, 'RIGHT': 1, 'CENTER': 2, 'JUSTIFIED': 3}.get(original['alignment'], 0)
-        texts[str(r['originalIndex'])] = {'text': text, 'transform': tr, 'bounds': r['layerBounds'], 'alignment': alignment, 'runs': runs, 'ancestorColorOverlays': anc, 'warp': warp, 'rotationDegrees': rot}
+        guide = None
+        # Keep unsupported warp types as warnings. Only uniform, single-line arc
+        # text is safe to approximate with one editable OpenPencil path.
+        uniform = bool(runs) and all(
+            all(s[k] == runs[0][k] for k in ('usedFamily', 'usedStyle', 'fontFile', 'size', 'tracking', 'color', 'fontCaps', 'fauxBold', 'fauxItalic', 'horizontalScale'))
+            for s in runs
+        )
+        if (a.experimental_arc and warp and warp.get('style') == 'warpArc' and warp.get('orientation') == 'Hrzn'
+                and not warp.get('perspective') and not warp.get('perspectiveOther')
+                and '\n' not in text and uniform and runs[0]['fontFile']
+                and not runs[0]['fauxBold'] and not runs[0]['fauxItalic']
+                and abs(runs[0]['horizontalScale'] - 1) < 1e-6):
+            font_size = runs[0]['size'] * math.hypot(tr[1], tr[3])
+            guide = fit_arc_guide(prepared / r['file'], r['layerBounds'], tr, font_size)
+        texts[str(r['originalIndex'])] = {'text': text, 'transform': tr, 'bounds': r['layerBounds'], 'alignment': alignment, 'runs': runs, 'ancestorColorOverlays': anc, 'warp': warp, 'rotationDegrees': rot, 'arcGuide': guide}
     labels = {}
     for t in project['layers']:
         if not t.get('text'): continue

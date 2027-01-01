@@ -26,6 +26,7 @@ def export_fig(
     fallback_font: Path | None = None,
     secondary_font: Path | None = None,
     fonttools_python: str | None = None,
+    experimental_arc: bool = False,
 ) -> dict[str, Any]:
     source, work_dir, op_root = (p.resolve() for p in (source, work_dir, op_root))
     output = Path(os.path.abspath(output))
@@ -54,6 +55,8 @@ def export_fig(
     for option, value in (("--prepared", prepared), ("--fallback-font", fallback_font), ("--secondary-font", secondary_font), ("--fonttools-python", fonttools_python)):
         if value is not None:
             argv.extend([option, str(value)])
+    if experimental_arc:
+        argv.append("--experimental-arc")
     prepare(argv)
     script = Path(__file__).with_name("build.ts")
     result = subprocess.run([bun_path, str(script), "--op-root", str(op_root), "--work", str(work_dir), "--fig", str(output)], capture_output=True, text=True)

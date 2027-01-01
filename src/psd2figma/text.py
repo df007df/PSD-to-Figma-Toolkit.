@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from numbers import Integral, Real
 from typing import Any
 
+from psd_tools.constants import Tag
 
 JUSTIFICATION = {0: "LEFT", 1: "RIGHT", 2: "CENTER", 3: "JUSTIFIED"}
 
@@ -43,6 +44,19 @@ def _color(style: dict[str, Any]) -> list[float]:
     if len(values) >= 4:
         return [max(0.0, min(1.0, item)) for item in values[1:4]]
     return [0.0, 0.0, 0.0]
+
+
+def _text_boxes(layer: Any) -> dict[str, list[float] | None]:
+    """Photoshop's untransformed text-space bounds, distinct from layer.bbox."""
+    blocks = getattr(layer, "tagged_blocks", None)
+    setting = blocks.get_data(Tag.TYPE_TOOL_OBJECT_SETTING) if blocks is not None else None
+    data = getattr(setting, "text_data", {}) if setting else {}
+    result: dict[str, list[float] | None] = {}
+    for name, key in (("textBounds", b"bounds"), ("textBoundingBox", b"boundingBox")):
+        box = data.get(key) if data else None
+        keys = (b"Left", b"Top ", b"Rght", b"Btom")
+        result[name] = [float(box[k]) for k in keys] if box and all(k in box for k in keys) else None
+    return result
 
 
 def extract_text(layer: Any) -> dict[str, Any] | None:
@@ -136,4 +150,5 @@ def extract_text(layer: Any) -> dict[str, Any] | None:
         "runs": runs,
         "transform": [float(value) for value in transform] if transform else None,
         "warp": warp_info,
+        **_text_boxes(layer),
     }

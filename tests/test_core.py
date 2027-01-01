@@ -76,3 +76,14 @@ def test_ancestor_color_overlay_reports_unsupported_blend() -> None:
     assert ancestor_color_overlays(SimpleNamespace(parent=parent)) == [{
         "group": "label", "rgb": [1.0, 128 / 255, 0.0], "opacity": .5, "blend": "multiply",
     }]
+
+
+def test_text_boxes_are_original_text_space() -> None:
+    from types import SimpleNamespace
+    from psd2figma.text import _text_boxes
+
+    data = {b'boundingBox': {b'Left': -10.5, b'Top ': -4, b'Rght': 100, b'Btom': 30}}
+    blocks = SimpleNamespace(get_data=lambda _tag: SimpleNamespace(text_data=data))
+    assert _text_boxes(SimpleNamespace(tagged_blocks=blocks)) == {
+        'textBounds': None, 'textBoundingBox': [-10.5, -4.0, 100.0, 30.0],
+    }
