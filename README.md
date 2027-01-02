@@ -21,6 +21,10 @@ psd2figma export-fig '/path/design.psd' \
 
 The output file must not exist and the working directory must be empty. The working directory contains extracted assets, `metadata.json` and `issues.json`; treat it as private design data. See [OpenPencil adapter](docs/OP-ADAPTER.md) for fallback font configuration, diagnostics, experimental arc text, and limitations. The original Figma workflow is retained in [upstream workflow notes](docs/FIGMA-UPSTREAM.md).
 
+### Optional local font downloads
+
+`psd2figma fonts list` lists the curated open fonts and `psd2figma fonts download noto-sans-sc` downloads one font and its license into `~/.psd-op-fonts/files/`. The command needs GitHub CLI (`gh`), verifies pinned Git blob IDs and does not overwrite existing files. Fonts are not automatically installed system-wide or loaded by OpenPencil; variable-font rendering support and licensing must be checked for the target use. These fonts are substitutes, not the missing original fonts.
+
 ### What this fork changes
 
 - Adds `.fig` construction using OpenPencil scene graph and image resources; keeps the upstream Figma plugin separate.

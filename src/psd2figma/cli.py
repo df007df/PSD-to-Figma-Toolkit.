@@ -13,6 +13,14 @@ def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="psd2figma", description="Prepare and serve PSD layers for Figma")
     commands = root.add_subparsers(dest="command", required=True)
 
+    from .font_tool import CATALOG
+
+    fonts = commands.add_parser("fonts", help="List or download curated open fonts")
+    font_commands = fonts.add_subparsers(dest="font_command", required=True)
+    font_commands.add_parser("list", help="List available fonts")
+    font_download = font_commands.add_parser("download", help="Download one font and its license")
+    font_download.add_argument("id", choices=CATALOG)
+
     prepare = commands.add_parser("prepare", help="Extract a PSD into an import project")
     prepare.add_argument("source", type=Path)
     prepare.add_argument("--output", "-o", type=Path, required=True)
@@ -65,7 +73,11 @@ def parser() -> argparse.ArgumentParser:
 
 def main() -> None:
     args = parser().parse_args()
-    if args.command == "prepare":
+    if args.command == "fonts":
+        from .font_tool import main as fonts_main
+
+        fonts_main([args.font_command] + ([args.id] if args.font_command == "download" else []))
+    elif args.command == "prepare":
         project = prepare_project(
             args.source,
             args.output,
