@@ -54,9 +54,12 @@ def select_font(name, found, default, font_map):
     mapping = font_map.get(name) if name else None
     if isinstance(mapping, list):
         mapping = mapping[0] if mapping else None
-    if isinstance(mapping, dict) and mapping.get('family') and mapping.get('style'):
-        return {'family': mapping['family'], 'style': mapping['style'],
-                'fontFile': mapping.get('fontFile')}, True
+    if isinstance(mapping, dict) and mapping.get("family") and mapping.get("style"):
+        return {
+            "family": mapping["family"],
+            "style": mapping["style"],
+            "fontFile": mapping.get("fontFile"),
+        }, True
     return default, True
 
 
@@ -101,7 +104,7 @@ def main(argv=None):
         prepare_project(src, prepared, max_tile=4000, batch_size=40)
     project = json.loads((prepared / "project.json").read_text())
     if a.font_map:
-        project['fontMap'] = json.loads(a.font_map.read_text(encoding='utf-8'))
+        project["fontMap"] = json.loads(a.font_map.read_text(encoding="utf-8"))
     if project.get("sourceSha256") is None:
         raise ValueError("project lacks source digest; rerun the patched toolkit extractor")
     if src.name != project["source"] or digest_file(src) != project["sourceSha256"]:
@@ -193,21 +196,36 @@ def main(argv=None):
         chars = {ord(c) for c in text if c not in "\n\r\t"}
         secondary = bool(coverage and chars - coverage[0])
         default = defaults[1 if secondary else 0]
-        if coverage and chars - coverage[1 if secondary else 0]:
-            issues.append(
-                {
-                    "code": "GLYPH_UNAVAILABLE",
-                    "layer": r["name"],
-                    "sourceId": r["sourceId"],
-                    "characters": "".join(
-                        map(chr, sorted(chars - coverage[1 if secondary else 0]))
-                    ),
-                }
-            )
         runs = []
         for s in original["runs"]:
             name = s["fontPostScript"]
-            selected, substituted = select_font(name, found, default, project.get('fontMap', {}))
+            selected, substituted = select_font(name, found, default, project.get("fontMap", {}))
+            encoded = text.encode("utf-16-le")
+            run_text = encoded[s["start"] * 2 : s["end"] * 2].decode("utf-16-le", errors="replace")
+            run_chars = {ord(c) for c in run_text if c not in "\n\r\t"}
+            if coverage is not None and selected == default:
+                missing = run_chars - coverage[1 if secondary else 0]
+                if missing:
+                    issues.append(
+                        {
+                            "code": "GLYPH_UNAVAILABLE",
+                            "layer": r["name"],
+                            "sourceId": r["sourceId"],
+                            "runStart": s["start"],
+                            "characters": "".join(map(chr, sorted(missing))),
+                        }
+                    )
+            else:
+                issues.append(
+                    {
+                        "code": "FONT_GLYPH_COVERAGE_UNVERIFIED",
+                        "layer": r["name"],
+                        "sourceId": r["sourceId"],
+                        "runStart": s["start"],
+                        "usedFamily": selected["family"],
+                        "usedStyle": selected["style"],
+                    }
+                )
             run = {
                 "start": s["start"],
                 "length": s["end"] - s["start"],
@@ -389,7 +407,8 @@ def main(argv=None):
         "ellipseStrokes": strokes,
         "centerLabels": labels,
         "fontDefaults": defaults,
-        "fontCoverageChecked": coverage is not None,
+        "fontCoverageChecked": coverage is not None
+        and not any(issue["code"] == "FONT_GLYPH_COVERAGE_UNVERIFIED" for issue in issues),
         "issues": issues,
         "fontRuns": dict(counts),
     }
