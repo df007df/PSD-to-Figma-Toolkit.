@@ -31,6 +31,15 @@ def bounds_of(layer: Any) -> list[int]:
     return [int(round(float(value))) for value in layer.bbox]
 
 
+def adjustment_compositor_support(kind: str) -> bool | None:
+    """Whether installed psd-tools registers a handler, not whether it was applied."""
+    try:
+        from psd_tools.composite.adjustments import ADJUSTMENT_FUNC
+    except ImportError:
+        return None
+    return kind in ADJUSTMENT_FUNC
+
+
 def prepare_project(
     source: Path,
     output: Path,
@@ -94,7 +103,9 @@ def prepare_project(
             details = {"sourceId": f"layer:{index}", "layer": layer.name,
                        "kind": str(getattr(layer, "kind", "unknown")), "parentKey": parent_key}
             if adjustment:
-                warnings.append({"code": "ADJUSTMENT_LAYER_UNSUPPORTED", **details})
+                warnings.append({"code": "ADJUSTMENT_LAYER_UNSUPPORTED", **details,
+                                 "clipped": bool(getattr(layer, "clipping", False)),
+                                 "compositorHasHandler": adjustment_compositor_support(details["kind"])})
             left, top, right, bottom = bounds_of(layer)
             if right <= left or bottom <= top:
                 if not adjustment:

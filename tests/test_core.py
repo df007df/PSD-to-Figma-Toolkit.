@@ -124,3 +124,14 @@ def test_prepare_reports_visible_adjustment_and_empty_layers(tmp_path, monkeypat
         'ADJUSTMENT_LAYER_UNSUPPORTED', 'VISIBLE_LAYER_EMPTY_BOUNDS']
     assert project['stats']['warnings'] == 2
     assert project['stats']['errors'] == 0
+    assert project['warnings'][0]['compositorHasHandler'] in (False, None)
+    assert project['warnings'][0]['clipped'] is False
+
+
+def test_adjustment_handler_support_distinguishes_known_kinds() -> None:
+    from psd2figma.extractor import adjustment_compositor_support
+
+    if adjustment_compositor_support('huesaturation') is None:
+        pytest.skip('Installed psd-tools does not expose adjustment handlers')
+    assert adjustment_compositor_support('huesaturation') is True
+    assert adjustment_compositor_support('not-an-adjustment') is False

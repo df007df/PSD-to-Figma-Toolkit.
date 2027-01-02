@@ -24,6 +24,8 @@ PYTHONPATH=toolkit/src ./.venv/bin/python -m psd2figma.cli export-fig \
 
 `--prepared` 可以复用此修订版提取出的 project；会核对 PSD SHA-256。`issues.json` 和节点 pluginData 记录字体兜底及无法处理的旋转、warp 等。原文档的旋转与弯曲、复杂组效果、其他 PSD、原字体匹配、跨平台字体发现尚未充分验证；当前版本是可运行的转换原型，不保证生产级通用或高保真。本扩展维护在 fork 中；未声明已合并至上游。
 
+调整图层告警会记录 `clipped` 和 `compositorHasHandler`；后者只表示当前 psd-tools 安装注册了此种调整的合成处理器，并不证明本图层已经生效或 Photoshop 结果一致。调整仍不会作为可编辑的独立 OP 节点导出。部分剪贴调整可能合入底层位图，需实际对照确认。
+
 ## 实验：弧形文字
 
 `--experimental-arc` 为受限实验，默认关闭。它仅尝试无透视、无倾斜/镜像、单行单样式、`warpArc` 水平方向的文字：读取提取的文字层 alpha 拟合路径，以本机字体字形生成 OP 可编辑路径文字；并不把文字位图铺在下面。结果是近似，并非 Photoshop warp 的精确公式；字距、字形、位置可能不同。缺少字体文件、无法覆盖字符或条件不符时保留普通文本并输出原有不支持提示。
