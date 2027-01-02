@@ -71,6 +71,7 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--prepared", type=Path, help="Already prepared patched-toolkit project")
     parser.add_argument("--font-map", type=Path, help="PostScript font substitutions as JSON")
+    parser.add_argument("--include-clipping-sources", action="store_true")
     parser.add_argument("--fallback-family", default="Heiti SC")
     parser.add_argument("--fallback-style", default="Medium")
     parser.add_argument("--secondary-family", default="WenQuanYi Zen Hei")
@@ -101,8 +102,10 @@ def main(argv=None):
         from psd2figma.extractor import prepare_project
 
         prepared = out / "extracted"
-        prepare_project(src, prepared, max_tile=4000, batch_size=40)
+        prepare_project(src, prepared, max_tile=4000, batch_size=40, include_clipping_sources=a.include_clipping_sources)
     project = json.loads((prepared / "project.json").read_text())
+    if a.include_clipping_sources and not project.get("clippingSourcesCaptured"):
+        raise ValueError("prepared project lacks clipping sources; re-extract with --include-clipping-sources")
     if a.font_map:
         project["fontMap"] = json.loads(a.font_map.read_text(encoding="utf-8"))
     if project.get("sourceSha256") is None:
@@ -394,6 +397,7 @@ def main(argv=None):
                 "shape": candidates[0]["name"],
             }
     meta = {
+        "includeClippingSources": a.include_clipping_sources,
         "schemaVersion": 1,
         "source": {
             "name": src.name,

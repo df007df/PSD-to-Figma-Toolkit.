@@ -1,5 +1,9 @@
 # OpenPencil .fig 出口（本地扩展）
 
+## 可选的剪贴图层像素备份
+
+`export-fig --include-clipping-sources` 会额外提取可读取的像素和智能对象**图层预览像素**，并放入 FIG 的默认隐藏备份组；原可见合成不变。备份不是 Photoshop 智能对象的原始内嵌文件，不包含剪贴关系、蒙版、透明度、混合模式或图层效果，不支持所有类型，也不是可直接编辑的剪贴组；启用备份组之前需自行重建遮罩并处理重复画面。文件大小和内存使用可能显著增加，因此默认关闭。若使用 `--prepared`，必须在 `prepare` 阶段也启用同名选项；原有剪贴警告仍保留。
+
 本源码副本基于 MIT 许可的上游 PSD-to-Figma-Toolkit，提交 `1f227f8e8f73fd236173770e6e408fb3425a6f31`。原提取器修正保留在 `src/psd2figma/text.py`、`metadata.py` 和 `extractor.py`，OP 专属适配代码集中在 `src/psd2figma/op/`，原有 `prepare` / Figma 插件入口不变，便于后续与上游对照合并。
 
 可从 PSD 直接输出 `.fig`，示例在本机实验目录执行：

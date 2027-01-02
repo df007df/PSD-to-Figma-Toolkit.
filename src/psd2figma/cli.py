@@ -20,6 +20,7 @@ def parser() -> argparse.ArgumentParser:
     prepare.add_argument("--batch-size", type=int, default=40)
     prepare.add_argument("--font-map", type=Path)
     prepare.add_argument("--save-composite", action="store_true")
+    prepare.add_argument("--include-clipping-sources", action="store_true", help="Save raw clipped pixels for recovery; clipping is not restored")
 
     fig = commands.add_parser("export-fig", help="Export a PSD directly as an OpenPencil .fig")
     fig.add_argument("source", type=Path)
@@ -37,6 +38,7 @@ def parser() -> argparse.ArgumentParser:
     fig.add_argument("--secondary-font", type=Path)
     fig.add_argument("--fonttools-python")
     fig.add_argument("--experimental-arc", action="store_true", help="Try editable arc approximation (experimental; see docs)")
+    fig.add_argument("--include-clipping-sources", action="store_true", help="Include hidden raw clipped sources; clipping is not restored")
 
     repair = commands.add_parser("repair-arc", help="Experimental recovery of toolkit arc text after OP saves")
     repair.add_argument("source", type=Path)
@@ -71,6 +73,7 @@ def main() -> None:
             batch_size=args.batch_size,
             font_map_path=args.font_map,
             save_composite=args.save_composite,
+            include_clipping_sources=args.include_clipping_sources,
         )
         print(json.dumps(project["stats"], ensure_ascii=False, indent=2))
     elif args.command == "export-fig":
@@ -84,6 +87,7 @@ def main() -> None:
             fallback_font=args.fallback_font, secondary_font=args.secondary_font,
             fonttools_python=args.fonttools_python,
             experimental_arc=args.experimental_arc,
+            include_clipping_sources=args.include_clipping_sources,
         )
         print(json.dumps(summary, ensure_ascii=False, indent=2))
     elif args.command == "repair-arc":

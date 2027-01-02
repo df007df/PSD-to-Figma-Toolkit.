@@ -66,3 +66,36 @@ def test_real_fig_roundtrip_with_image_and_paragraph(tmp_path: Path, point_text:
     assert graph['edited'] == {'text': contents + ' edited', 'width': 80,
                                'textAutoResize': 'WIDTH_AND_HEIGHT' if point_text else 'HEIGHT',
                                'lineHeight': {'value': 18, 'unit': 'PIXELS'}, 'imageCount': 1}
+
+
+def test_clipped_bitmap_is_saved_as_hidden_recovery_source(tmp_path: Path) -> None:
+    psd = PSDImage.new('RGBA', (64, 64), color=(0, 0, 0, 0))
+    psd.create_pixel_layer(Image.new('RGBA', (30, 30), 'white'), name='base', top=12, left=12)
+    clip = psd.create_pixel_layer(Image.new('RGBA', (60, 60), 'red'), name='clipped', top=0, left=0)
+    clip.clipping = True
+    source = tmp_path / 'clip.psd'
+    psd.save(source)
+    default = prepare_project(source, tmp_path / 'default')
+    assert default['clippingSources'] == []
+    project = prepare_project(source, tmp_path / 'prepared', include_clipping_sources=True)
+    assert len(project['clippingSources']) == 1
+    item = project['clippingSources'][0]
+    assert item['name'] == 'clipped' and item['bounds'] == [0, 0, 60, 60]
+    assert Image.open(tmp_path / 'prepared' / item['file']).getpixel((0, 0)) == (255, 0, 0, 255)
+    assert any(w['code'] == 'CLIPPING_LAYER_NOT_EXPORTED_SEPARATELY' for w in project['warnings'])
+    op, bun = os.environ.get('PSD2FIGMA_OP_ROOT'), os.environ.get('PSD2FIGMA_BUN')
+    if op and bun:
+        ordinary = tmp_path / 'ordinary.fig'
+        export_fig(source, ordinary, tmp_path / 'normal-work', Path(op), bun=bun, prepared=tmp_path / 'prepared')
+        ordinary_result = subprocess.run([bun, str(Path(__file__).with_name('fig_inspect.ts')), op, str(ordinary)],
+                                         check=True, capture_output=True, text=True)
+        assert not any(x['name'].startswith('剪贴源图备份') for x in json.loads(ordinary_result.stdout)['nodes'])
+        output = tmp_path / 'clip.fig'
+        export_fig(source, output, tmp_path / 'work', Path(op), bun=bun, prepared=tmp_path / 'prepared', include_clipping_sources=True)
+        result = subprocess.run([bun, str(Path(__file__).with_name('fig_inspect.ts')), op, str(output)],
+                                check=True, capture_output=True, text=True)
+        graph = json.loads(result.stdout.strip().splitlines()[-1])
+        recovery = next(x for x in graph['nodes'] if x['name'].startswith('剪贴源图备份'))
+        recovered = next(x for x in graph['nodes'] if x['name'] == 'clipped')
+        assert recovery['visible'] is False and recovered['parentId'] == recovery['id']
+        assert hashlib.sha256((tmp_path / 'prepared' / item['file']).read_bytes()).hexdigest() in graph['imageHashes']

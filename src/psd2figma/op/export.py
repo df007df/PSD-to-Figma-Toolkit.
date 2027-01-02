@@ -28,6 +28,7 @@ def export_fig(
     secondary_font: Path | None = None,
     fonttools_python: str | None = None,
     experimental_arc: bool = False,
+    include_clipping_sources: bool = False,
 ) -> dict[str, Any]:
     source, work_dir, op_root = (p.resolve() for p in (source, work_dir, op_root))
     output = Path(os.path.abspath(output))
@@ -58,6 +59,8 @@ def export_fig(
             argv.extend([option, str(value)])
     if experimental_arc:
         argv.append("--experimental-arc")
+    if include_clipping_sources:
+        argv.append("--include-clipping-sources")
     prepare(argv)
     script = Path(__file__).with_name("build.ts")
     result = subprocess.run([bun_path, str(script), "--op-root", str(op_root), "--work", str(work_dir), "--fig", str(output)], capture_output=True, text=True)

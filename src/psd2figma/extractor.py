@@ -48,6 +48,7 @@ def prepare_project(
     batch_size: int = 40,
     font_map_path: Path | None = None,
     save_composite: bool = False,
+    include_clipping_sources: bool = False,
 ) -> dict[str, Any]:
     if max_tile < 1 or max_tile > 4096:
         raise ValueError("max_tile must be between 1 and 4096")
@@ -67,6 +68,7 @@ def prepare_project(
     psd = PSDImage.open(source)
     groups: list[dict[str, Any]] = []
     layers: list[dict[str, Any]] = []
+    clipping_sources: list[dict[str, Any]] = []
     errors: list[str] = []
     warnings: list[dict[str, Any]] = []
     flat_index = 0
@@ -122,6 +124,19 @@ def prepare_project(
                     if not adjustment:
                         code = "CLIPPING_LAYER_NOT_EXPORTED_SEPARATELY" if getattr(layer, "clipping", False) else "VISIBLE_LAYER_TRANSPARENT"
                         warnings.append({"code": code, **details})
+                        if include_clipping_sources and getattr(layer, "clipping", False) and str(getattr(layer, "kind", "")) in ("pixel", "smartobject"):
+                            raw = layer.topil()
+                            if raw is not None and raw.size == (right - left, bottom - top):
+                                raw = raw.convert("RGBA")
+                                for y in range(0, raw.height, max_tile):
+                                    for x in range(0, raw.width, max_tile):
+                                        tile = raw.crop((x, y, min(x + max_tile, raw.width), min(y + max_tile, raw.height)))
+                                        if tile.getchannel("A").getbbox() is None:
+                                            continue
+                                        filename = f"clip-source-{index:04d}-{x}-{y}.png"
+                                        tile.save(assets_dir / filename, "PNG", optimize=True)
+                                        clipping_sources.append({"sourceId": f"layer:{index}:source:{x}:{y}", "name": layer.name,
+                                            "file": f"assets/{filename}", "bounds": [left+x, top+y, left+x+tile.width, top+y+tile.height]})
                     continue
                 text = extract_text(layer) if str(getattr(layer, "kind", "")) == "type" else None
                 # Metadata stays independent of the raster tile: consumers can choose
@@ -196,6 +211,8 @@ def prepare_project(
         "canvas": {"width": psd.width, "height": psd.height},
         "groups": sorted(groups, key=lambda item: item["depth"]),
         "layers": layers,
+        "clippingSources": clipping_sources,
+        "clippingSourcesCaptured": include_clipping_sources,
         "fontMap": font_map,
         "stats": {
             "leafLayersSeen": flat_index,
