@@ -58,7 +58,7 @@ def main(argv=None):
         code = "from fontTools.ttLib import TTFont;import sys,json;print(json.dumps([list(TTFont(p).getBestCmap()) for p in sys.argv[1:]]))"
         coverage = [set(x) for x in json.loads(subprocess.run([a.fonttools_python, '-c', code, str(a.fallback_font), str(a.secondary_font)], capture_output=True, text=True, check=True).stdout)]
     defaults = [{'family': a.fallback_family, 'style': a.fallback_style, 'fontFile': str(a.fallback_font.resolve()) if a.fallback_font else None}, {'family': a.secondary_family, 'style': a.secondary_style, 'fontFile': str(a.secondary_font.resolve()) if a.secondary_font else None}]
-    texts = {}; overlays = {}; strokes = {}; issues = []; counts = collections.Counter()
+    texts = {}; overlays = {}; strokes = {}; issues = list(project.get('warnings', [])); counts = collections.Counter()
     (out / 'overlay').mkdir()
     for r in project['layers']:
         anc = r['ancestorColorOverlays']; supported = [x for x in anc if x['rgb'] is not None and x['opacity'] == 1 and x['blend'] == 'BlendMode.NORMAL']
@@ -79,12 +79,20 @@ def main(argv=None):
         runs = []
         for s in original['runs']:
             name = s['fontPostScript']; actual = found.get(name) if found else None; selected = actual or default
-            run = {'start': s['start'], 'length': s['end'] - s['start'], 'sourceFont': name, 'usedFamily': selected['family'], 'usedStyle': selected['style'], 'fontFile': selected['fontFile'], 'substituted': not bool(actual), 'size': s['fontSize'], 'tracking': s['tracking'], 'color': [s.get('colorAlpha', 1), *s['color']], 'fontCaps': s.get('fontCaps', 0), 'fauxBold': s.get('fauxBold', False), 'fauxItalic': s.get('fauxItalic', False), 'horizontalScale': s.get('horizontalScale', 1)}; runs.append(run); counts[name or '<unknown>'] += 1
+            run = {'start': s['start'], 'length': s['end'] - s['start'], 'sourceFont': name, 'usedFamily': selected['family'], 'usedStyle': selected['style'], 'fontFile': selected['fontFile'], 'substituted': not bool(actual), 'size': s['fontSize'], 'tracking': s['tracking'], 'leading': s.get('leading'), 'autoLeading': s.get('autoLeading', False), 'color': [s.get('colorAlpha', 1), *s['color']], 'fontCaps': s.get('fontCaps', 0), 'fauxBold': s.get('fauxBold', False), 'fauxItalic': s.get('fauxItalic', False), 'horizontalScale': s.get('horizontalScale', 1)}; runs.append(run); counts[name or '<unknown>'] += 1
             if not actual: issues.append({'code': 'FONT_SUBSTITUTED' if found is not None else 'FONT_MATCH_UNVERIFIED', 'layer': r['name'], 'sourceId': r['sourceId'], 'runStart': run['start'], 'sourceFont': name, 'usedFamily': selected['family'], 'usedStyle': selected['style']})
         tr = original.get('transform') or [1, 0, 0, 1, 0, 0]; warp = original.get('warp'); rot = math.degrees(math.atan2(tr[1], tr[0])); warp_value = warp.get('value', 0) if warp else 0
         if abs(warp_value) > 1e-6: issues.append({'code': 'TEXT_WARP_UNSUPPORTED', 'sourceId': r['sourceId'], 'layer': r['name'], 'warp': warp})
         if abs(rot) > 1e-6: issues.append({'code': 'TEXT_ROTATION_UNSUPPORTED', 'sourceId': r['sourceId'], 'layer': r['name'], 'degrees': rot})
         alignment = {'LEFT': 0, 'RIGHT': 1, 'CENTER': 2, 'JUSTIFIED': 3}.get(original['alignment'], 0)
+        layout = original.get('layout') or {}
+        text_box = None
+        if layout.get('shapeType') == 'BOX' and layout.get('boxBounds'):
+            left, top, right, bottom = layout['boxBounds']
+            if abs(tr[1]) < 1e-8 and abs(tr[2]) < 1e-8 and tr[0] > 0 and tr[3] > 0 and right > left and bottom > top:
+                text_box = [tr[4] + tr[0] * left, tr[5] + tr[3] * top, tr[0] * (right - left), tr[3] * (bottom - top)]
+            else:
+                issues.append({'code': 'TEXT_BOX_TRANSFORM_UNSUPPORTED', 'sourceId': r['sourceId'], 'layer': r['name']})
         guide = None
         # Keep unsupported warp types as warnings. Only uniform, single-line arc
         # text is safe to approximate with one editable OpenPencil path.
@@ -99,7 +107,7 @@ def main(argv=None):
                 and abs(runs[0]['horizontalScale'] - 1) < 1e-6):
             font_size = runs[0]['size'] * math.hypot(tr[1], tr[3])
             guide = fit_arc_guide(prepared / r['file'], r['layerBounds'], tr, font_size)
-        texts[str(r['originalIndex'])] = {'text': text, 'transform': tr, 'bounds': r['layerBounds'], 'alignment': alignment, 'runs': runs, 'ancestorColorOverlays': anc, 'warp': warp, 'rotationDegrees': rot, 'arcGuide': guide}
+        texts[str(r['originalIndex'])] = {'text': text, 'transform': tr, 'bounds': r['layerBounds'], 'alignment': alignment, 'runs': runs, 'ancestorColorOverlays': anc, 'warp': warp, 'rotationDegrees': rot, 'arcGuide': guide, 'textBox': text_box}
     labels = {}
     for t in project['layers']:
         if not t.get('text'): continue

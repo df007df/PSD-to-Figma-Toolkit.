@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from psd_tools import PSDImage
+from psd_tools.api.layers import AdjustmentLayer
 
 from .metadata import ancestor_color_overlays, vector_stroke
 from .text import extract_text
@@ -58,6 +59,7 @@ def prepare_project(
     groups: list[dict[str, Any]] = []
     layers: list[dict[str, Any]] = []
     errors: list[str] = []
+    warnings: list[dict[str, Any]] = []
     flat_index = 0
 
     def walk(container: Any, parent_key: str | None, key_prefix: list[str]) -> None:
@@ -88,15 +90,27 @@ def prepare_project(
             flat_index += 1
             if not visible_in_tree(layer):
                 continue
+            adjustment = isinstance(layer, AdjustmentLayer)
+            details = {"sourceId": f"layer:{index}", "layer": layer.name,
+                       "kind": str(getattr(layer, "kind", "unknown")), "parentKey": parent_key}
+            if adjustment:
+                warnings.append({"code": "ADJUSTMENT_LAYER_UNSUPPORTED", **details})
             left, top, right, bottom = bounds_of(layer)
             if right <= left or bottom <= top:
+                if not adjustment:
+                    warnings.append({"code": "VISIBLE_LAYER_EMPTY_BOUNDS", **details})
                 continue
             try:
                 image = layer.composite()
                 if image is None:
+                    if not adjustment:
+                        warnings.append({"code": "VISIBLE_LAYER_NO_COMPOSITE", **details})
                     continue
                 image = image.convert("RGBA")
                 if image.getchannel("A").getbbox() is None:
+                    if not adjustment:
+                        code = "CLIPPING_LAYER_NOT_EXPORTED_SEPARATELY" if getattr(layer, "clipping", False) else "VISIBLE_LAYER_TRANSPARENT"
+                        warnings.append({"code": code, **details})
                     continue
                 text = extract_text(layer) if str(getattr(layer, "kind", "")) == "type" else None
                 # Metadata stays independent of the raster tile: consumers can choose
@@ -178,8 +192,10 @@ def prepare_project(
             "preparedLayers": len(layers),
             "editableTextCandidates": sum(1 for item in layers if item.get("text")),
             "errors": len(errors),
+            "warnings": len(warnings),
         },
         "errors": errors,
+        "warnings": warnings,
     }
     (output / "project.json").write_text(
         json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8"

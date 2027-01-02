@@ -87,3 +87,40 @@ def test_text_boxes_are_original_text_space() -> None:
     assert _text_boxes(SimpleNamespace(tagged_blocks=blocks)) == {
         'textBounds': None, 'textBoundingBox': [-10.5, -4.0, 100.0, 30.0],
     }
+
+
+def test_paragraph_layout_preserves_box_bounds() -> None:
+    from psd2figma.text import _text_layout
+
+    engine = {'Rendered': {'Shapes': {'Children': [{'ShapeType': 1, 'Cookie': {'Photoshop': {'ShapeType': 1, 'BoxBounds': [0, 0, 800, 200]}}}]}}}
+    assert _text_layout(engine) == {'shapeType': 'BOX', 'boxBounds': [0.0, 0.0, 800.0, 200.0]}
+    assert _text_layout({'Rendered': {'Shapes': {'Children': [{'ShapeType': 0}]}}}) == {'shapeType': 'POINT', 'boxBounds': None}
+    assert _text_layout({}) == {'shapeType': 'UNKNOWN', 'boxBounds': None}
+
+
+def test_prepare_reports_visible_adjustment_and_empty_layers(tmp_path, monkeypatch) -> None:
+    from psd2figma import extractor
+
+    class Root:
+        parent = None
+        width, height = 10, 10
+        def __iter__(self):
+            return iter((Adjustment(), Empty()))
+
+    root = Root()
+    class Empty:
+        name, kind, bbox, visible, parent = 'empty', 'pixel', (0, 0, 0, 0), True, root
+        def is_group(self): return False
+
+    class Adjustment(Empty):
+        name, kind = 'balance', 'colorbalance'
+
+    monkeypatch.setattr(extractor, 'AdjustmentLayer', Adjustment)
+    monkeypatch.setattr(extractor.PSDImage, 'open', lambda _source: root)
+    source = tmp_path / 'input.psd'
+    source.write_bytes(b'fixture')
+    project = prepare_project(source, tmp_path / 'out')
+    assert [item['code'] for item in project['warnings']] == [
+        'ADJUSTMENT_LAYER_UNSUPPORTED', 'VISIBLE_LAYER_EMPTY_BOUNDS']
+    assert project['stats']['warnings'] == 2
+    assert project['stats']['errors'] == 0

@@ -14,6 +14,8 @@
 
 ## Local OpenPencil extension (unreleased)
 
+- Preserve axis-aligned Photoshop paragraph text boxes and explicit leading in OpenPencil export; other box transforms are reported as unsupported.
+- Report visible layers that cannot be independently exported, including transparent clipping layers and adjustment layers. A warning does not imply the layer is visually absent from a composite.
 - Add a direct `.fig` export, text/shape metadata and font substitution diagnostics.
 - Add opt-in experimental arc-text approximation; warn that normal OpenPencil edit/save can lose the path.
 - Record PSD untransformed text bounds for future rotated-text placement. General rotation and warp remain incomplete.

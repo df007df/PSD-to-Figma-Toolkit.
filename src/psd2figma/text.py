@@ -59,6 +59,22 @@ def _text_boxes(layer: Any) -> dict[str, list[float] | None]:
     return result
 
 
+def _text_layout(engine: dict[str, Any]) -> dict[str, Any]:
+    """Keep Photoshop's paragraph box in text coordinates when present."""
+    shapes = engine.get("Rendered", {}).get("Shapes", {}).get("Children", [])
+    if not shapes:
+        return {"shapeType": "UNKNOWN", "boxBounds": None}
+    shape = shapes[0]
+    photoshop = shape.get("Cookie", {}).get("Photoshop", {})
+    kind = photoshop.get("ShapeType", shape.get("ShapeType"))
+    if kind == 0:
+        return {"shapeType": "POINT", "boxBounds": None}
+    bounds = photoshop.get("BoxBounds")
+    if kind == 1 and isinstance(bounds, list) and len(bounds) == 4:
+        return {"shapeType": "BOX", "boxBounds": [float(value) for value in bounds]}
+    return {"shapeType": "UNKNOWN", "boxBounds": None}
+
+
 def extract_text(layer: Any) -> dict[str, Any] | None:
     """Extract editable text data from a psd-tools TypeLayer.
 
@@ -104,6 +120,7 @@ def extract_text(layer: Any) -> dict[str, Any] | None:
                 "fontPostScript": font_name,
                 "fontSize": float(style.get("FontSize", 12.0)),
                 "leading": float(style.get("Leading", 0.0)) or None,
+                "autoLeading": bool(style.get("AutoLeading", False)),
                 "tracking": float(style.get("Tracking", 0.0)),
                 "horizontalScale": float(style.get("HorizontalScale", 1.0)),
                 "color": _color(style),
@@ -150,5 +167,6 @@ def extract_text(layer: Any) -> dict[str, Any] | None:
         "runs": runs,
         "transform": [float(value) for value in transform] if transform else None,
         "warp": warp_info,
+        "layout": _text_layout(engine),
         **_text_boxes(layer),
     }
