@@ -19,6 +19,7 @@ def export_fig(
     *,
     bun: str = "bun",
     prepared: Path | None = None,
+    font_map: Path | None = None,
     fallback_family: str = "Heiti SC",
     fallback_style: str = "Medium",
     secondary_family: str = "WenQuanYi Zen Hei",
@@ -52,7 +53,7 @@ def export_fig(
     if check.returncode:
         raise RuntimeError("Bun cannot decode macintosh-encoded font names; use a compatible Bun version before extracting the PSD")
     argv = ["--psd", str(source), "--output", str(work_dir), "--fallback-family", fallback_family, "--fallback-style", fallback_style, "--secondary-family", secondary_family, "--secondary-style", secondary_style]
-    for option, value in (("--prepared", prepared), ("--fallback-font", fallback_font), ("--secondary-font", secondary_font), ("--fonttools-python", fonttools_python)):
+    for option, value in (("--prepared", prepared), ("--font-map", font_map), ("--fallback-font", fallback_font), ("--secondary-font", secondary_font), ("--fonttools-python", fonttools_python)):
         if value is not None:
             argv.extend([option, str(value)])
     if experimental_arc:

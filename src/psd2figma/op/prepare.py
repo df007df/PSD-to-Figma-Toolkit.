@@ -46,6 +46,20 @@ def digest_file(path):
     return digest.hexdigest()
 
 
+def select_font(name, found, default, font_map):
+    """Use a user's explicit PostScript mapping before automatic fallback."""
+    actual = found.get(name) if found else None
+    if actual:
+        return actual, False
+    mapping = font_map.get(name) if name else None
+    if isinstance(mapping, list):
+        mapping = mapping[0] if mapping else None
+    if isinstance(mapping, dict) and mapping.get('family') and mapping.get('style'):
+        return {'family': mapping['family'], 'style': mapping['style'],
+                'fontFile': mapping.get('fontFile')}, True
+    return default, True
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Convert patched toolkit data to OpenPencil adapter metadata"
@@ -53,6 +67,7 @@ def main(argv=None):
     parser.add_argument("--psd", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--prepared", type=Path, help="Already prepared patched-toolkit project")
+    parser.add_argument("--font-map", type=Path, help="PostScript font substitutions as JSON")
     parser.add_argument("--fallback-family", default="Heiti SC")
     parser.add_argument("--fallback-style", default="Medium")
     parser.add_argument("--secondary-family", default="WenQuanYi Zen Hei")
@@ -85,6 +100,8 @@ def main(argv=None):
         prepared = out / "extracted"
         prepare_project(src, prepared, max_tile=4000, batch_size=40)
     project = json.loads((prepared / "project.json").read_text())
+    if a.font_map:
+        project['fontMap'] = json.loads(a.font_map.read_text(encoding='utf-8'))
     if project.get("sourceSha256") is None:
         raise ValueError("project lacks source digest; rerun the patched toolkit extractor")
     if src.name != project["source"] or digest_file(src) != project["sourceSha256"]:
@@ -190,8 +207,7 @@ def main(argv=None):
         runs = []
         for s in original["runs"]:
             name = s["fontPostScript"]
-            actual = found.get(name) if found else None
-            selected = actual or default
+            selected, substituted = select_font(name, found, default, project.get('fontMap', {}))
             run = {
                 "start": s["start"],
                 "length": s["end"] - s["start"],
@@ -199,7 +215,7 @@ def main(argv=None):
                 "usedFamily": selected["family"],
                 "usedStyle": selected["style"],
                 "fontFile": selected["fontFile"],
-                "substituted": not bool(actual),
+                "substituted": substituted,
                 "size": s["fontSize"],
                 "tracking": s["tracking"],
                 "leading": s.get("leading"),
@@ -212,7 +228,7 @@ def main(argv=None):
             }
             runs.append(run)
             counts[name or "<unknown>"] += 1
-            if not actual:
+            if substituted:
                 issues.append(
                     {
                         "code": "FONT_SUBSTITUTED"

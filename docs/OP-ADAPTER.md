@@ -18,6 +18,8 @@ PYTHONPATH=toolkit/src ./.venv/bin/python -m psd2figma.cli export-fig \
 
 `--output` 的父目录需存在且 `.fig` 不能已存在，工作目录需为空；工作目录保留提取图层、`metadata.json`、`issues.json` 供排错。未提供字体文件和 fontTools 时仍可输出，但不会做兜底字体字符覆盖检查；字体名称和字体样式可用 `--fallback-family`、`--fallback-style`、`--secondary-family`、`--secondary-style` 配置。字体在 OP 渲染时仍须从本机加载，不嵌入 `.fig`。
 
+`export-fig --font-map /path/map.json` 接受原字体 PostScript 名到替代 `family`、`style` 的映射，例如 `{"Missing-Bold":{"family":"Sarasa Gothic SC","style":"Bold"}}`。仅原字体不可用时采用映射，替代仍记录为 `FONT_SUBSTITUTED`；映射字体的覆盖范围和 OP 渲染可用性须自行验证。
+
 目前依赖 Python（psd-tools、Pillow、numpy）、字体检索命令 `fc-list`（不可用时标记未核验）、Bun、OP 源码及其依赖。已实测 Bun 1.5.0；本机 Bun 1.3.13 缺少 `macintosh` 文本编码支持，入口会在 PSD 提取前报错。OP 构建依赖其源码模块，并非独立发行二进制。
 
 `--prepared` 可以复用此修订版提取出的 project；会核对 PSD SHA-256。`issues.json` 和节点 pluginData 记录字体兜底及无法处理的旋转、warp 等。原文档的旋转与弯曲、复杂组效果、其他 PSD、原字体匹配、跨平台字体发现尚未充分验证；当前版本是可运行的转换原型，不保证生产级通用或高保真。本扩展维护在 fork 中；未声明已合并至上游。

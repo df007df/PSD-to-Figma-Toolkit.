@@ -28,6 +28,7 @@ def parser() -> argparse.ArgumentParser:
     fig.add_argument("--op-root", type=Path, required=True, help="OpenPencil source checkout")
     fig.add_argument("--bun", default="bun", help="Bun executable")
     fig.add_argument("--prepared", type=Path, help="Reuse a project from this patched extractor")
+    fig.add_argument("--font-map", type=Path, help="PostScript font substitutions as JSON")
     fig.add_argument("--fallback-family", default="Heiti SC")
     fig.add_argument("--fallback-style", default="Medium")
     fig.add_argument("--secondary-family", default="WenQuanYi Zen Hei")
@@ -77,7 +78,7 @@ def main() -> None:
 
         summary = export_fig(
             args.source, args.output, args.work_dir, args.op_root,
-            bun=args.bun, prepared=args.prepared,
+            bun=args.bun, prepared=args.prepared, font_map=args.font_map,
             fallback_family=args.fallback_family, fallback_style=args.fallback_style,
             secondary_family=args.secondary_family, secondary_style=args.secondary_style,
             fallback_font=args.fallback_font, secondary_font=args.secondary_font,
