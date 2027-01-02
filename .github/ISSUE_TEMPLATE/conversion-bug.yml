@@ -1,0 +1,43 @@
+name: PSD/PSB → OpenPencil conversion problem
+description: Report a reproducible conversion or rendering mismatch.
+title: "[Conversion] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please read [the reporting guide](https://github.com/df007df/PSD-to-Figma-Toolkit./blob/main/docs/ISSUE-GUIDE.md). Do not publish confidential artwork, credentials or licensed fonts. Provide a sanitized sample or a private link accessible to maintainers.
+  - type: textarea
+    id: photoshop
+    attributes:
+      label: Photoshop screenshot
+      description: Screenshot of the problem area open in Photoshop; include relevant layer settings if useful.
+    validations:
+      required: true
+  - type: textarea
+    id: openpencil
+    attributes:
+      label: OpenPencil render screenshot
+      description: Same area and scale as the Photoshop screenshot; note any difference in color profile or background.
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Downloadable minimal PSD or PSB
+      description: URL for a downloadable reproducer containing the problem area and permission to use it for debugging; private maintainer-accessible links are acceptable.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps, expected and actual behavior
+      placeholder: Include conversion command and what you expected versus what happened.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment and diagnostics
+      description: Converter commit, OpenPencil version or commit, OS, fonts, document dimensions and relevant issues.json entries.
+    validations:
+      required: true
