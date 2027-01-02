@@ -17,9 +17,10 @@ from psd2figma.extractor import prepare_project
 from psd2figma.op.export import export_fig
 
 
+@pytest.mark.parametrize('point_text', [False, True])
 @pytest.mark.skipif(not os.environ.get('PSD2FIGMA_OP_ROOT') or not os.environ.get('PSD2FIGMA_BUN'),
                     reason='Set PSD2FIGMA_OP_ROOT and PSD2FIGMA_BUN for real .fig round trip')
-def test_real_fig_roundtrip_with_image_and_paragraph(tmp_path: Path) -> None:
+def test_real_fig_roundtrip_with_image_and_paragraph(tmp_path: Path, point_text: bool) -> None:
     op = Path(os.environ['PSD2FIGMA_OP_ROOT'])
     bun = os.environ['PSD2FIGMA_BUN']
     psd = PSDImage.new('RGBA', (160, 120), color=(0, 0, 0, 0))
@@ -31,10 +32,11 @@ def test_real_fig_roundtrip_with_image_and_paragraph(tmp_path: Path) -> None:
     project = prepare_project(source, prepared)
     layer = next(x for x in project['layers'] if x['name'] == 'paragraph')
     layer['kind'] = 'type'
+    contents = 'Two lines\nof editable text' if point_text else 'Two lines of editable text'
     layer['text'] = {
-        'contents': 'Two lines of editable text', 'alignment': 'LEFT',
+        'contents': contents, 'alignment': 'LEFT',
         'transform': [1, 0, 0, 1, 10, 50], 'warp': None,
-        'layout': {'shapeType': 'BOX', 'boxBounds': [0, 0, 80, 35]},
+        'layout': {'shapeType': 'POINT', 'boxBounds': None} if point_text else {'shapeType': 'BOX', 'boxBounds': [0, 0, 80, 35]},
         'runs': [{'start': 0, 'end': 26, 'fontPostScript': 'TestFont-Missing',
                   'fontSize': 14, 'tracking': 0, 'leading': 18, 'autoLeading': False,
                   'color': [0.2, 0.3, 0.4]}],
@@ -51,8 +53,8 @@ def test_real_fig_roundtrip_with_image_and_paragraph(tmp_path: Path) -> None:
     text = next(x for x in graph['nodes'] if x['name'] == 'paragraph')
     image = next(x for x in graph['nodes'] if x['name'] == 'image')
     assert (frame['width'], frame['height']) == (160, 120)
-    assert text['type'] == 'TEXT' and text['text'] == 'Two lines of editable text'
-    assert text['width'] == 80 and text['textAutoResize'] == 'HEIGHT'
+    assert text['type'] == 'TEXT' and text['text'] == contents
+    assert text['width'] == 80 and text['textAutoResize'] == ('WIDTH_AND_HEIGHT' if point_text else 'HEIGHT')
     assert text['lineHeight'] == {'value': 18, 'unit': 'PIXELS'}
     assert text['parentId'] == frame['id'] and image['parentId'] == frame['id']
     assert graph['imageCount'] == 1 and image['fills'][0]['type'] == 'IMAGE'
@@ -61,6 +63,6 @@ def test_real_fig_roundtrip_with_image_and_paragraph(tmp_path: Path) -> None:
     assert hashlib.sha256(image_bytes).hexdigest() in graph['imageHashes']
     assert Image.open(prepared / image_record['file']).getchannel('A').getextrema() == (128, 128)
     assert any(x['code'] == 'FONT_SUBSTITUTED' for x in json.loads((work / 'issues.json').read_text()))
-    assert graph['edited'] == {'text': 'Two lines of editable text edited', 'width': 80,
-                               'textAutoResize': 'HEIGHT',
+    assert graph['edited'] == {'text': contents + ' edited', 'width': 80,
+                               'textAutoResize': 'WIDTH_AND_HEIGHT' if point_text else 'HEIGHT',
                                'lineHeight': {'value': 18, 'unit': 'PIXELS'}, 'imageCount': 1}
